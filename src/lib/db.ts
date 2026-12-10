@@ -11,14 +11,25 @@ export interface Track {
   addedAt: number;
 }
 
+export interface Playlist {
+  id?: number;
+  name: string;
+  trackIds: number[];
+  createdAt: number;
+}
+
 const db = new Dexie('IpodLocalPlayerDB') as Dexie & {
   tracks: EntityTable<Track, 'id'>;
+  playlists: EntityTable<Playlist, 'id'>;
 };
 
-// Hanya field yang perlu dicari/diurutkan yang ditulis di index.
-// audioBlob dan coverBlob tetap tersimpan otomatis di dalam record.
 db.version(1).stores({
   tracks: '++id, title, artist, album, addedAt',
+});
+
+db.version(2).stores({
+  tracks: '++id, title, artist, album, addedAt',
+  playlists: '++id, name, createdAt',
 });
 
 export { db };

@@ -9,7 +9,7 @@ import React, {
   useState,
   useCallback,
 } from 'react';
-import { db, type Track } from '@/lib/db';
+import { db, type Track, type Playlist } from '@/lib/db';
 
 export interface TrackItem extends Track {
   coverUrl?: string;
@@ -20,6 +20,8 @@ export type SortOrder = 'az' | 'za';
 
 interface PlayerContextType {
   tracks: TrackItem[];
+  playlists: Playlist[];
+  queuedTracks: TrackItem[];
   currentTrack: TrackItem | null;
   isPlaying: boolean;
   currentTime: number;
@@ -33,6 +35,7 @@ interface PlayerContextType {
   toggleSortOrder: () => void;
   refreshTracks: () => Promise<void>;
   playTrack: (track: TrackItem) => void;
+  playTrackList: (list: TrackItem[]) => void;
   togglePlay: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
@@ -40,12 +43,25 @@ interface PlayerContextType {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   deleteTrack: (id: number) => Promise<void>;
+  // Queue
+  playNext: (track: TrackItem) => void;
+  addToQueue: (track: TrackItem) => void;
+  removeFromQueue: (queueIndex: number) => void;
+  clearQueue: () => void;
+  // Playlists
+  createPlaylist: (name: string, initialTrackId?: number) => Promise<number | undefined>;
+  renamePlaylist: (playlistId: number, newName: string) => Promise<void>;
+  deletePlaylist: (playlistId: number) => Promise<void>;
+  addTrackToPlaylist: (playlistId: number, trackId: number) => Promise<void>;
+  removeTrackFromPlaylist: (playlistId: number, trackId: number) => Promise<void>;
 }
 
 const PlayerContext = createContext<PlayerContextType | null>(null);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [rawTracks, setRawTracks] = useState<TrackItem[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [queueIds, setQueueIds] = useState<number[]>([]);
   const [currentTrackId, setCurrentTrackId] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -67,7 +83,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return sortOrder === 'za' ? sorted.reverse() : sorted;
   }, [rawTracks, sortOrder]);
 
-  const currentTrack = tracks.find((t) => t.id === currentTrackId) ?? null;
+  const trackMap = useMemo(() => {
+    const map = new Map<number, TrackItem>();
+    tracks.forEach((t) => {
+      if (t.id !== undefined) map.set(t.id, t);
+    });
+    return map;
+  }, [tracks]);
+
+  const queuedTracks = useMemo(() => {
+    return queueIds
+      .map((id) => trackMap.get(id))
+      .filter((t): t is TrackItem => Boolean(t));
+  }, [queueIds, trackMap]);
+
+  const currentTrack = currentTrackId !== null ? trackMap.get(currentTrackId) ?? null : null;
 
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
@@ -81,10 +111,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setSortOrder((prev) => (prev === 'az' ? 'za' : 'az'));
   }, []);
 
+  const refreshPlaylists = useCallback(async () => {
+    const savedPlaylists = await db.playlists.orderBy('createdAt').toArray();
+    setPlaylists(savedPlaylists);
+  }, []);
+
   const refreshTracks = useCallback(async () => {
     setIsLoadingLibrary(true);
     try {
-      const savedTracks = await db.tracks.orderBy('addedAt').reverse().toArray();
+      const [savedTracks, savedPlaylists] = await Promise.all([
+        db.tracks.orderBy('addedAt').reverse().toArray(),
+        db.playlists.orderBy('createdAt').toArray(),
+      ]);
 
       coverUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       coverUrlsRef.current = [];
@@ -99,6 +137,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       });
 
       setRawTracks(tracksWithCovers);
+      setPlaylists(savedPlaylists);
     } finally {
       setIsLoadingLibrary(false);
     }
@@ -123,7 +162,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const playTrack = useCallback((track: TrackItem) => {
     const audio = audioRef.current;
-    if (!audio || !track.id) return;
+    if (!audio || track.id === undefined) return;
 
     if (activeAudioUrlRef.current) {
       URL.revokeObjectURL(activeAudioUrlRef.current);
@@ -158,6 +197,98 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const playTrackList = useCallback(
+    (list: TrackItem[]) => {
+      if (list.length === 0) return;
+      playTrack(list[0]);
+      const restIds = list
+        .slice(1)
+        .map((t) => t.id)
+        .filter((id): id is number => id !== undefined);
+      setQueueIds(restIds);
+    },
+    [playTrack]
+  );
+
+  const playNext = useCallback((track: TrackItem) => {
+    if (track.id === undefined) return;
+    const id = track.id;
+    setQueueIds((prev) => [id, ...prev]);
+  }, []);
+
+  const addToQueue = useCallback((track: TrackItem) => {
+    if (track.id === undefined) return;
+    const id = track.id;
+    setQueueIds((prev) => [...prev, id]);
+  }, []);
+
+  const removeFromQueue = useCallback((queueIndex: number) => {
+    setQueueIds((prev) => prev.filter((_, idx) => idx !== queueIndex));
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    setQueueIds([]);
+  }, []);
+
+  const createPlaylist = useCallback(
+    async (name: string, initialTrackId?: number) => {
+      const trimmed = name.trim();
+      if (!trimmed) return undefined;
+      const newId = await db.playlists.add({
+        name: trimmed,
+        trackIds: initialTrackId !== undefined ? [initialTrackId] : [],
+        createdAt: Date.now(),
+      });
+      await refreshPlaylists();
+      return newId;
+    },
+    [refreshPlaylists]
+  );
+
+  const renamePlaylist = useCallback(
+    async (playlistId: number, newName: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      await db.playlists.update(playlistId, { name: trimmed });
+      await refreshPlaylists();
+    },
+    [refreshPlaylists]
+  );
+
+  const deletePlaylist = useCallback(
+    async (playlistId: number) => {
+      await db.playlists.delete(playlistId);
+      await refreshPlaylists();
+    },
+    [refreshPlaylists]
+  );
+
+  const addTrackToPlaylist = useCallback(
+    async (playlistId: number, trackId: number) => {
+      const pl = await db.playlists.get(playlistId);
+      if (!pl) return;
+      if (!pl.trackIds.includes(trackId)) {
+        await db.playlists.update(playlistId, {
+          trackIds: [...pl.trackIds, trackId],
+        });
+        await refreshPlaylists();
+      }
+    },
+    [refreshPlaylists]
+  );
+
+  const removeTrackFromPlaylist = useCallback(
+    async (playlistId: number, trackId: number) => {
+      const pl = await db.playlists.get(playlistId);
+      if (!pl) return;
+      await db.playlists.update(playlistId, {
+        trackIds: pl.trackIds.filter((id) => id !== trackId),
+      });
+      await refreshPlaylists();
+    },
+    [refreshPlaylists]
+  );
+
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -186,6 +317,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // Prioritaskan antrian (Play Next / Add to Queue) lebih dulu
+    if (queueIds.length > 0) {
+      const validIdx = queueIds.findIndex((id) => trackMap.has(id));
+      if (validIdx !== -1) {
+        const nextQueuedTrack = trackMap.get(queueIds[validIdx])!;
+        setQueueIds((prev) => prev.slice(validIdx + 1));
+        playTrack(nextQueuedTrack);
+        return;
+      } else {
+        setQueueIds([]);
+      }
+    }
+
     if (isShuffle && tracks.length > 1) {
       const candidates = tracks.filter((t) => t.id !== currentTrackId);
       const randomTrack = candidates[Math.floor(Math.random() * candidates.length)];
@@ -203,7 +347,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
     const nextIndex = (currentIndex + 1) % tracks.length;
     playTrack(tracks[nextIndex]);
-  }, [tracks, currentTrack, currentTrackId, isShuffle, repeatMode, playTrack]);
+  }, [
+    tracks,
+    trackMap,
+    queueIds,
+    currentTrack,
+    currentTrackId,
+    isShuffle,
+    repeatMode,
+    playTrack,
+  ]);
 
   const prevTrack = useCallback(() => {
     const audio = audioRef.current;
@@ -247,6 +400,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setCurrentTime(0);
         setDuration(0);
       }
+
+      setQueueIds((prev) => prev.filter((qId) => qId !== id));
+
+      // Bersihkan ID lagu yang dihapus dari semua playlist
+      const allPl = await db.playlists.toArray();
+      await Promise.all(
+        allPl
+          .filter((pl) => pl.id !== undefined && pl.trackIds.includes(id))
+          .map((pl) =>
+            db.playlists.update(pl.id!, {
+              trackIds: pl.trackIds.filter((tId) => tId !== id),
+            })
+          )
+      );
+
       await db.tracks.delete(id);
       await refreshTracks();
     },
@@ -297,6 +465,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     <PlayerContext.Provider
       value={{
         tracks,
+        playlists,
+        queuedTracks,
         currentTrack,
         isPlaying,
         currentTime,
@@ -310,6 +480,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         toggleSortOrder,
         refreshTracks,
         playTrack,
+        playTrackList,
         togglePlay,
         nextTrack,
         prevTrack,
@@ -317,6 +488,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         toggleShuffle,
         cycleRepeat,
         deleteTrack,
+        playNext,
+        addToQueue,
+        removeFromQueue,
+        clearQueue,
+        createPlaylist,
+        renamePlaylist,
+        deletePlaylist,
+        addTrackToPlaylist,
+        removeTrackFromPlaylist,
       }}
     >
       {children}

@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { DesktopPlayer } from './DesktopPlayer';
 import { IpodClassic } from './IpodClassic';
 import { ModernPlayer } from './ModernPlayer';
 
-type ThemeMode = 'modern' | 'vinyl' | 'ipod';
+type ThemeMode = 'desktop' | 'modern' | 'vinyl' | 'ipod';
 
 const STORAGE_KEY = 'music-player-theme-mode';
 
@@ -14,8 +15,15 @@ export function MusicPlayerShell() {
 
   useEffect(() => {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === 'modern' || saved === 'vinyl' || saved === 'ipod') {
+    if (
+      saved === 'desktop' ||
+      saved === 'modern' ||
+      saved === 'vinyl' ||
+      saved === 'ipod'
+    ) {
       setTheme(saved);
+    } else if (window.innerWidth >= 1024) {
+      setTheme('desktop');
     }
 
     const updateStatus = () => setIsOffline(!navigator.onLine);
@@ -40,6 +48,7 @@ export function MusicPlayerShell() {
         <div className="inline-flex items-center p-1 rounded-full bg-white/[0.06] border border-white/10 backdrop-blur-md">
           {(
             [
+              { id: 'desktop', label: 'Desktop' },
               { id: 'modern', label: 'Modern' },
               { id: 'vinyl', label: 'Vinyl' },
               { id: 'ipod', label: 'iPod' },
@@ -71,7 +80,9 @@ export function MusicPlayerShell() {
       </div>
 
       {/* Player Utama */}
-      {theme === 'ipod' ? (
+      {theme === 'desktop' ? (
+        <DesktopPlayer />
+      ) : theme === 'ipod' ? (
         <IpodClassic onSwitchTheme={(m) => handleSetTheme(m)} />
       ) : (
         <ModernPlayer mode={theme} onChangeMode={handleSetTheme} />
