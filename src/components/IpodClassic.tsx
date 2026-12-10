@@ -11,6 +11,7 @@ type Screen =
   | { type: 'songs'; title: string; filterArtist?: string; filterAlbum?: string }
   | { type: 'artists' }
   | { type: 'albums' }
+  | { type: 'volume' }
   | { type: 'now-playing' }
   | { type: 'settings' };
 
@@ -32,6 +33,8 @@ export function IpodClassic() {
     isShuffle,
     repeatMode,
     isLoadingLibrary,
+    volume,
+    setVolume,
     refreshTracks,
     playTrack,
     togglePlay,
@@ -53,7 +56,6 @@ export function IpodClassic() {
   const currentScreen = history[history.length - 1];
   const selectedIndex = indexHistory[indexHistory.length - 1] ?? 0;
 
-  // Daftar artis & album unik dari library lokal
   const artists = useMemo(() => {
     const set = new Set(tracks.map((t) => t.artist || 'Unknown Artist'));
     return Array.from(set).sort((a, b) => a.localeCompare(b));
@@ -64,7 +66,6 @@ export function IpodClassic() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tracks]);
 
-  // Filter lagu sesuai layar aktif
   const displayedSongs = useMemo(() => {
     if (currentScreen.type !== 'songs') return tracks;
     return tracks.filter((t) => {
@@ -78,7 +79,6 @@ export function IpodClassic() {
     });
   }, [tracks, currentScreen]);
 
-  // Menu utama di Home (Split Screen)
   const homeMenu = useMemo(
     () => [
       { id: 'songs', label: 'Songs' },
@@ -86,13 +86,13 @@ export function IpodClassic() {
       { id: 'albums', label: 'Albums' },
       { id: 'import', label: 'Import MP3' },
       { id: 'shuffle', label: 'Shuffle Songs' },
+      { id: 'volume', label: 'Volume' },
       { id: 'now-playing', label: 'Now Playing' },
       { id: 'settings', label: 'Settings' },
     ],
     []
   );
 
-  // Menu di layar Settings
   const settingsMenu = useMemo(
     () => [
       { id: 'click', label: `Click Sound: ${clickSound ? 'On' : 'Off'}` },
@@ -103,7 +103,6 @@ export function IpodClassic() {
     [clickSound, isShuffle, repeatMode, tracks.length]
   );
 
-  // Panjang daftar aktif untuk membatasi scroll Click Wheel
   const listLength = useMemo(() => {
     switch (currentScreen.type) {
       case 'home':
@@ -128,7 +127,6 @@ export function IpodClassic() {
     settingsMenu.length,
   ]);
 
-  // Pastikan item yang disorot biru selalu terlihat saat di-scroll pakai wheel
   useEffect(() => {
     activeItemRef.current?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex, currentScreen]);
@@ -154,12 +152,17 @@ export function IpodClassic() {
   };
 
   const handleScroll = (direction: 1 | -1) => {
-    // Di layar Now Playing, memutar Click Wheel untuk geser durasi lagu (+/- 5 detik)
     if (currentScreen.type === 'now-playing') {
       if (duration > 0) {
         const nextTime = Math.max(0, Math.min(duration, currentTime + direction * 5));
         seek(nextTime);
       }
+      return;
+    }
+
+    if (currentScreen.type === 'volume') {
+      const nextVol = Math.round((volume + direction * 0.05) * 100) / 100;
+      setVolume(nextVol);
       return;
     }
 
@@ -223,6 +226,9 @@ export function IpodClassic() {
             triggerFilePicker();
           }
           break;
+        case 'volume':
+          pushScreen({ type: 'volume' });
+          break;
         case 'now-playing':
           pushScreen({ type: 'now-playing' });
           break;
@@ -270,6 +276,11 @@ export function IpodClassic() {
       return;
     }
 
+    if (currentScreen.type === 'volume') {
+      setVolume(volume > 0 ? 0 : 0.8);
+      return;
+    }
+
     if (currentScreen.type === 'now-playing') {
       togglePlay();
     }
@@ -285,6 +296,8 @@ export function IpodClassic() {
         return 'Artists';
       case 'albums':
         return 'Albums';
+      case 'volume':
+        return 'Volume';
       case 'now-playing':
         return 'Now Playing';
       case 'settings':
@@ -292,7 +305,6 @@ export function IpodClassic() {
     }
   }, [currentScreen]);
 
-  // Cover art untuk panel kanan pada tampilan Split-Screen Home
   const showcaseCover = useMemo(() => {
     if (currentTrack?.coverUrl) return currentTrack.coverUrl;
     return tracks.find((t) => t.coverUrl)?.coverUrl;
@@ -305,7 +317,6 @@ export function IpodClassic() {
 
   return (
     <div className="relative flex flex-col items-center justify-between w-[332px] max-w-[94vw] h-[575px] max-h-[92dvh] rounded-[36px] p-5 bg-gradient-to-b from-[#eaebed] via-[#d7d9dc] to-[#bfc2c7] shadow-[0_24px_60px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-3px_8px_rgba(0,0,0,0.2)] border border-white/60">
-      {/* Input File Tersembunyi (Buka aplikasi Files di iPhone) */}
       <input
         ref={fileInputRef}
         type="file"
@@ -328,7 +339,6 @@ export function IpodClassic() {
                 {isPlaying ? '▶' : '❚❚'}
               </span>
             )}
-            {/* Ikon Baterai Hijau Klasik */}
             <div className="flex items-center">
               <div className="w-5 h-2.5 border border-neutral-600 rounded-[2px] p-[1px] bg-white">
                 <div className="w-full h-full bg-gradient-to-b from-[#9be564] to-[#4caf2b]" />
@@ -338,19 +348,16 @@ export function IpodClassic() {
           </div>
         </div>
 
-        {/* Banner Status Import */}
         {importStatus && (
           <div className="bg-[#1d6ae5] text-white text-[10px] font-semibold px-2 py-1 text-center shrink-0">
             {importStatus}
           </div>
         )}
 
-        {/* Konten Layar */}
         <div className="flex-1 min-h-0 flex overflow-hidden bg-white">
-          {/* 1. LAYAR HOME (SPLIT SCREEN) */}
+          {/* 1. LAYAR HOME */}
           {currentScreen.type === 'home' && (
             <>
-              {/* Panel Kiri: Daftar Menu */}
               <div className="w-1/2 h-full overflow-y-auto border-r border-neutral-300/80 py-0.5">
                 {homeMenu.map((item, idx) => {
                   const isActive = idx === selectedIndex;
@@ -376,7 +383,6 @@ export function IpodClassic() {
                 })}
               </div>
 
-              {/* Panel Kanan: Pratinjau Cover Album */}
               <div className="w-1/2 h-full relative bg-gradient-to-br from-neutral-800 via-neutral-900 to-black flex items-center justify-center overflow-hidden">
                 {showcaseCover ? (
                   <>
@@ -530,7 +536,72 @@ export function IpodClassic() {
             </div>
           )}
 
-          {/* 5. LAYAR NOW PLAYING */}
+          {/* 5. LAYAR VOLUME */}
+          {currentScreen.type === 'volume' && (
+            <div className="w-full h-full flex flex-col items-center justify-between p-4 bg-gradient-to-b from-white to-[#eef1f5]">
+              <div className="text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
+                  Output Volume
+                </p>
+                <p className="text-3xl font-bold text-neutral-900 mt-1">
+                  {Math.round(volume * 100)}%
+                </p>
+              </div>
+
+              <div className="w-full space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-neutral-500">🔈</span>
+                  <div
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const ratio = Math.max(
+                        0,
+                        Math.min(1, (e.clientX - rect.left) / rect.width)
+                      );
+                      setVolume(ratio);
+                    }}
+                    className="flex-1 h-4 rounded-full bg-neutral-300/90 shadow-[inset_0_1px_3px_rgba(0,0,0,0.35)] overflow-hidden cursor-pointer"
+                  >
+                    <div
+                      style={{ width: `${Math.round(volume * 100)}%` }}
+                      className="h-full bg-gradient-to-b from-[#6ab8ff] via-[#2b7ef7] to-[#1559c7] transition-[width] duration-100"
+                    />
+                  </div>
+                  <span className="text-xs text-neutral-500">🔊</span>
+                </div>
+
+                <div className="flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVolume(Math.round((volume - 0.1) * 100) / 100)}
+                    className="px-3 py-1 rounded bg-neutral-200 hover:bg-neutral-300 text-neutral-800 text-xs font-bold border border-neutral-300"
+                  >
+                    − 10%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVolume(volume > 0 ? 0 : 0.8)}
+                    className="px-3 py-1 rounded bg-neutral-200 hover:bg-neutral-300 text-neutral-800 text-[11px] font-semibold border border-neutral-300"
+                  >
+                    {volume === 0 ? 'Unmute' : 'Mute'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVolume(Math.round((volume + 0.1) * 100) / 100)}
+                    className="px-3 py-1 rounded bg-neutral-200 hover:bg-neutral-300 text-neutral-800 text-xs font-bold border border-neutral-300"
+                  >
+                    + 10%
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[10px] text-neutral-500 text-center">
+                Putar Click Wheel untuk atur • Klik tengah untuk Mute
+              </p>
+            </div>
+          )}
+
+          {/* 6. LAYAR NOW PLAYING */}
           {currentScreen.type === 'now-playing' && (
             <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-white to-[#eef1f5]">
               {!currentTrack ? (
@@ -549,7 +620,6 @@ export function IpodClassic() {
                 </div>
               ) : (
                 <>
-                  {/* Baris Info Atas: Nomor Track + Badge Shuffle/Repeat */}
                   <div className="flex items-center justify-between text-[10px] font-semibold text-neutral-500">
                     <span>
                       {currentTrackIndex} of {tracks.length}
@@ -564,7 +634,6 @@ export function IpodClassic() {
                     </div>
                   </div>
 
-                  {/* Tengah: Cover Art + Judul/Artis/Album */}
                   <div className="flex items-center gap-3 my-auto">
                     <div className="w-24 h-24 shrink-0 rounded-[4px] bg-neutral-200 border border-neutral-300 shadow-md overflow-hidden flex items-center justify-center">
                       {currentTrack.coverUrl ? (
@@ -590,7 +659,6 @@ export function IpodClassic() {
                     </div>
                   </div>
 
-                  {/* Bawah: Progress Bar Klasik Glossy */}
                   <div className="w-full pt-1">
                     <div
                       onClick={(e) => {

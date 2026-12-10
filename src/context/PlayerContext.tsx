@@ -25,6 +25,8 @@ interface PlayerContextType {
   isShuffle: boolean;
   repeatMode: RepeatMode;
   isLoadingLibrary: boolean;
+  volume: number;
+  setVolume: (vol: number) => void;
   refreshTracks: () => Promise<void>;
   playTrack: (track: TrackItem) => void;
   togglePlay: () => void;
@@ -47,12 +49,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
   const [isLoadingLibrary, setIsLoadingLibrary] = useState(true);
+  const [volume, setVolumeState] = useState(1);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
   const coverUrlsRef = useRef<string[]>([]);
 
   const currentTrack = tracks.find((t) => t.id === currentTrackId) ?? null;
+
+  const setVolume = useCallback((vol: number) => {
+    const clamped = Math.max(0, Math.min(1, vol));
+    setVolumeState(clamped);
+    if (audioRef.current) {
+      audioRef.current.volume = clamped;
+    }
+  }, []);
 
   const refreshTracks = useCallback(async () => {
     setIsLoadingLibrary(true);
@@ -80,6 +91,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'metadata';
+    audio.volume = 1;
     audioRef.current = audio;
 
     refreshTracks();
@@ -276,6 +288,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         isShuffle,
         repeatMode,
         isLoadingLibrary,
+        volume,
+        setVolume,
         refreshTracks,
         playTrack,
         togglePlay,
