@@ -2,12 +2,12 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'iPod Local Player',
-    short_name: 'iPod',
-    description: 'Local MP3 player bergaya iPod Classic',
+    name: 'Nocturne Music',
+    short_name: 'Nocturne',
+    description: 'Offline local music player bergaya Nocturne & Vinyl',
     start_url: '/',
     display: 'standalone',
-    background_color: '#09090b',
-    theme_color: '#171717',
+    background_color: '#111114',
+    theme_color: '#111114',
   };
 }

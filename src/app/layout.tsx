@@ -1,11 +1,26 @@
 import type { Metadata, Viewport } from 'next';
+import { Instrument_Serif, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { PlayerProvider } from '@/context/PlayerContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { OfflineRegister } from '@/components/OfflineRegister';
 
+const instrumentSerif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
+});
+
+const jakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+});
+
 export const metadata: Metadata = {
-  title: 'iPod & Vinyl Music Player',
-  description: 'Offline Local MP3 Player dengan tema Modern, Vinyl, dan iPod Classic',
+  title: 'Nocturne — Offline Music Player',
+  description: 'Nocturne Offline Local Music Player dengan mode Desktop, Mobile, Vinyl, dan iPod Classic',
 };
 
 export const viewport: Viewport = {
@@ -13,7 +28,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#121217',
+  themeColor: '#121215',
 };
 
 export default function RootLayout({
@@ -22,10 +37,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className="bg-[#0e0e13] text-white antialiased select-none">
+    <html lang="id" className={`${instrumentSerif.variable} ${jakartaSans.variable}`}>
+      <body className="bg-[#111114] text-[#F5EFE6] font-sans antialiased select-none">
         <OfflineRegister />
-        <PlayerProvider>{children}</PlayerProvider>
+        <ThemeProvider>
+          <PlayerProvider>{children}</PlayerProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

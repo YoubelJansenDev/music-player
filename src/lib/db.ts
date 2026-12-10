@@ -18,9 +18,17 @@ export interface Playlist {
   createdAt: number;
 }
 
+export interface AppSetting {
+  key: string;
+  type: 'default' | 'color' | 'gradient' | 'image';
+  value?: string;
+  imageBlob?: Blob;
+}
+
 const db = new Dexie('IpodLocalPlayerDB') as Dexie & {
   tracks: EntityTable<Track, 'id'>;
   playlists: EntityTable<Playlist, 'id'>;
+  settings: EntityTable<AppSetting, 'key'>;
 };
 
 db.version(1).stores({
@@ -30,6 +38,12 @@ db.version(1).stores({
 db.version(2).stores({
   tracks: '++id, title, artist, album, addedAt',
   playlists: '++id, name, createdAt',
+});
+
+db.version(3).stores({
+  tracks: '++id, title, artist, album, addedAt',
+  playlists: '++id, name, createdAt',
+  settings: 'key',
 });
 
 export { db };
