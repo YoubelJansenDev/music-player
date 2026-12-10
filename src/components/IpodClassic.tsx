@@ -5,6 +5,10 @@ import { usePlayer, type TrackItem } from '@/context/PlayerContext';
 import { importAudioFiles } from '@/lib/importTracks';
 import { ClickWheel } from './ClickWheel';
 
+interface IpodClassicProps {
+  onSwitchTheme?: (mode: 'modern' | 'vinyl') => void;
+}
+
 type Screen =
   | { type: 'home' }
   | { type: 'songs'; title: string; filterArtist?: string; filterAlbum?: string }
@@ -23,7 +27,7 @@ function formatTime(sec: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-export function IpodClassic() {
+export function IpodClassic({ onSwitchTheme }: IpodClassicProps) {
   const {
     tracks,
     currentTrack,
@@ -53,6 +57,7 @@ export function IpodClassic() {
   const [clickSound, setClickSound] = useState(true);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -70,16 +75,25 @@ export function IpodClassic() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tracks]);
 
-  // Urutkan lagu yang sedang aktif ke paling atas di layar Delete Song
   const deletableTracks = useMemo(() => {
-    if (!currentTrack?.id) return tracks;
-    const active = tracks.filter((t) => t.id === currentTrack.id);
-    const others = tracks.filter((t) => t.id !== currentTrack.id);
-    return [...active, ...others];
-  }, [tracks, currentTrack]);
+    const q = searchQuery.trim().toLowerCase();
+    const base = !currentTrack?.id
+      ? tracks
+      : [
+          ...tracks.filter((t) => t.id === currentTrack.id),
+          ...tracks.filter((t) => t.id !== currentTrack.id),
+        ];
+    if (!q) return base;
+    return base.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q)
+    );
+  }, [tracks, currentTrack, searchQuery]);
 
   const displayedSongs = useMemo(() => {
     if (currentScreen.type !== 'songs') return tracks;
+    const q = searchQuery.trim().toLowerCase();
     return tracks.filter((t) => {
       if (currentScreen.filterArtist && t.artist !== currentScreen.filterArtist) {
         return false;
@@ -87,20 +101,29 @@ export function IpodClassic() {
       if (currentScreen.filterAlbum && t.album !== currentScreen.filterAlbum) {
         return false;
       }
+      if (q) {
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.artist.toLowerCase().includes(q) ||
+          t.album.toLowerCase().includes(q)
+        );
+      }
       return true;
     });
-  }, [tracks, currentScreen]);
+  }, [tracks, currentScreen, searchQuery]);
 
   const homeMenu = useMemo(
     () => [
       { id: 'songs', label: 'Songs' },
+      { id: 'now-playing', label: 'Now Playing' },
       { id: 'artists', label: 'Artists' },
       { id: 'albums', label: 'Albums' },
       { id: 'import', label: 'Import MP3' },
       { id: 'shuffle', label: 'Shuffle Songs' },
       { id: 'volume', label: 'Volume' },
       { id: 'delete-song', label: 'Delete Song' },
-      { id: 'now-playing', label: 'Now Playing' },
+      { id: 'theme-modern', label: 'Modern UI' },
+      { id: 'theme-vinyl', label: 'Vinyl UI' },
       { id: 'settings', label: 'Settings' },
     ],
     []
@@ -155,11 +178,13 @@ export function IpodClassic() {
   };
 
   const pushScreen = (screen: Screen) => {
+    setSearchQuery('');
     setHistory((prev) => [...prev, screen]);
     setIndexHistory((prev) => [...prev, 0]);
   };
 
   const handleMenuBack = () => {
+    setSearchQuery('');
     if (history.length > 1) {
       setHistory((prev) => prev.slice(0, -1));
       setIndexHistory((prev) => prev.slice(0, -1));
@@ -267,6 +292,12 @@ export function IpodClassic() {
         case 'delete-song':
           pushScreen({ type: 'delete-song' });
           break;
+        case 'theme-modern':
+          onSwitchTheme?.('modern');
+          break;
+        case 'theme-vinyl':
+          onSwitchTheme?.('vinyl');
+          break;
         case 'now-playing':
           pushScreen({ type: 'now-playing' });
           break;
@@ -357,7 +388,7 @@ export function IpodClassic() {
     : 0;
 
   return (
-    <div className="relative flex flex-col items-center justify-between w-[332px] max-w-[94vw] h-[575px] max-h-[92dvh] rounded-[36px] p-5 bg-gradient-to-b from-[#eaebed] via-[#d7d9dc] to-[#bfc2c7] shadow-[0_24px_60px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-3px_8px_rgba(0,0,0,0.2)] border border-white/60">
+    <div className="relative flex flex-col items-center justify-between w-[332px] max-w-[94vw] h-[575px] max-h-[84dvh] rounded-[36px] p-5 bg-gradient-to-b from-[#eaebed] via-[#d7d9dc] to-[#bfc2c7] shadow-[0_24px_60px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.9),inset_0_-3px_8px_rgba(0,0,0,0.2)] border border-white/60">
       <input
         ref={fileInputRef}
         type="file"
@@ -371,11 +402,22 @@ export function IpodClassic() {
       <div className="w-full h-[238px] rounded-[10px] bg-white border-[3px] border-[#252629] shadow-[inset_0_2px_8px_rgba(0,0,0,0.35),0_1px_0_rgba(255,255,255,0.7)] overflow-hidden flex flex-col text-neutral-900 font-sans">
         {/* Status Bar Atas */}
         <div className="h-6 px-2 flex items-center justify-between bg-gradient-to-b from-[#fcfcfc] via-[#e6e7e9] to-[#cfd1d5] border-b border-neutral-400/70 shrink-0">
-          <span className="text-[11px] font-bold truncate max-w-[190px] text-neutral-800">
+          <span className="text-[11px] font-bold truncate max-w-[140px] text-neutral-800">
             {screenTitle}
           </span>
           <div className="flex items-center gap-1.5">
-            {currentTrack && (
+            {/* Tombol Pintas Balik ke Tampilan Musik (Now Playing) */}
+            {currentTrack && currentScreen.type !== 'now-playing' && (
+              <button
+                type="button"
+                onClick={() => pushScreen({ type: 'now-playing' })}
+                title="Kembali ke Now Playing"
+                className="px-1.5 py-[1px] rounded bg-[#1d6ae5] text-white text-[9px] font-bold hover:brightness-110"
+              >
+                {isPlaying ? '▶ Music' : '❚❚ Music'}
+              </button>
+            )}
+            {currentTrack && currentScreen.type === 'now-playing' && (
               <span className="text-[10px] font-bold text-[#1d6ae5]">
                 {isPlaying ? '▶' : '❚❚'}
               </span>
@@ -424,7 +466,11 @@ export function IpodClassic() {
                 })}
               </div>
 
-              <div className="w-1/2 h-full relative bg-gradient-to-br from-neutral-800 via-neutral-900 to-black flex items-center justify-center overflow-hidden">
+              <button
+                type="button"
+                onClick={() => currentTrack && pushScreen({ type: 'now-playing' })}
+                className="w-1/2 h-full relative bg-gradient-to-br from-neutral-800 via-neutral-900 to-black flex items-center justify-center overflow-hidden text-left"
+              >
                 {showcaseCover ? (
                   <>
                     <img
@@ -456,27 +502,46 @@ export function IpodClassic() {
                     </p>
                   </div>
                 )}
-              </div>
+              </button>
             </>
           )}
 
-          {/* 2. LAYAR DAFTAR LAGU */}
+          {/* 2. LAYAR DAFTAR LAGU + SEARCH */}
           {currentScreen.type === 'songs' && (
             <div className="w-full h-full flex flex-col overflow-hidden">
-              {displayedSongs.length > 0 && (
-                <div className="px-2.5 py-1 flex items-center justify-between bg-neutral-100 border-b border-neutral-200 shrink-0">
-                  <span className="text-[10px] font-semibold text-neutral-500">
-                    {displayedSongs.length} Lagu
-                  </span>
+              {tracks.length > 0 && (
+                <div className="px-2 py-1 flex items-center gap-1.5 bg-neutral-100 border-b border-neutral-200 shrink-0">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentIndex(0);
+                    }}
+                    placeholder="Cari lagu / artis..."
+                    className="flex-1 min-w-0 px-2 py-[2px] rounded bg-white border border-neutral-300 text-[10px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-[#1d6ae5] select-text"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setCurrentIndex(0);
+                      }}
+                      className="text-[10px] font-bold text-neutral-500 px-1"
+                    >
+                      ✕
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
                       toggleSortOrder();
                       setCurrentIndex(0);
                     }}
-                    className="px-1.5 py-[1px] rounded bg-white border border-neutral-300 text-[10px] font-bold text-[#1d6ae5] hover:bg-blue-50"
+                    className="px-1.5 py-[2px] rounded bg-white border border-neutral-300 text-[10px] font-bold text-[#1d6ae5] shrink-0"
                   >
-                    {sortOrder === 'az' ? 'A–Z ▾' : 'Z–A ▴'}
+                    {sortOrder === 'az' ? 'A–Z' : 'Z–A'}
                   </button>
                 </div>
               )}
@@ -485,15 +550,19 @@ export function IpodClassic() {
                 {displayedSongs.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center p-4 text-center">
                     <p className="text-xs font-semibold text-neutral-600 mb-2">
-                      Belum ada lagu tersimpan
+                      {tracks.length === 0
+                        ? 'Belum ada lagu tersimpan'
+                        : 'Lagu tidak ditemukan'}
                     </p>
-                    <button
-                      type="button"
-                      onClick={triggerFilePicker}
-                      className="px-3 py-1.5 rounded bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white text-[11px] font-semibold shadow"
-                    >
-                      + Import MP3 dari Files
-                    </button>
+                    {tracks.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={triggerFilePicker}
+                        className="px-3 py-1.5 rounded bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white text-[11px] font-semibold shadow"
+                      >
+                        + Import MP3 dari Files
+                      </button>
+                    )}
                   </div>
                 ) : (
                   displayedSongs.map((track, idx) => {
@@ -570,58 +639,74 @@ export function IpodClassic() {
             </div>
           )}
 
-          {/* 4. LAYAR HAPUS LAGU */}
+          {/* 4. LAYAR HAPUS LAGU + SEARCH */}
           {currentScreen.type === 'delete-song' && (
-            <div className="w-full h-full overflow-y-auto py-0.5">
-              {deletableTracks.length === 0 ? (
-                <div className="h-full flex items-center justify-center p-4 text-center text-xs text-neutral-500">
-                  Tidak ada lagu untuk dihapus.
+            <div className="w-full h-full flex flex-col overflow-hidden">
+              {tracks.length > 0 && (
+                <div className="px-2 py-1 flex items-center gap-1.5 bg-neutral-100 border-b border-neutral-200 shrink-0">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentIndex(0);
+                    }}
+                    placeholder="Cari lagu untuk dihapus..."
+                    className="flex-1 min-w-0 px-2 py-[2px] rounded bg-white border border-neutral-300 text-[10px] text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-red-500 select-text"
+                  />
                 </div>
-              ) : (
-                deletableTracks.map((track, idx) => {
-                  const isActive = idx === selectedIndex;
-                  const isCurrent = track.id === currentTrack?.id;
-                  return (
-                    <button
-                      key={track.id}
-                      ref={isActive ? activeItemRef : null}
-                      type="button"
-                      disabled={deletingId !== null}
-                      onClick={() => {
-                        setCurrentIndex(idx);
-                        void handleDeleteTrack(track);
-                      }}
-                      className={`w-full px-2.5 py-1.5 flex items-center justify-between text-left border-b border-neutral-100 disabled:opacity-60 ${
-                        isActive
-                          ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626] text-white'
-                          : 'text-neutral-900'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="text-[12px] font-semibold truncate">
-                          {isCurrent ? '♪ ' : ''}
-                          {track.title}
-                        </p>
-                        <p
-                          className={`text-[10px] truncate ${
-                            isActive ? 'text-red-100' : 'text-neutral-500'
-                          }`}
-                        >
-                          {isCurrent ? 'Sedang aktif • ' : ''}
-                          {track.artist}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold shrink-0 ${
-                          isActive ? 'text-white' : 'text-red-600'
+              )}
+              <div className="flex-1 min-h-0 overflow-y-auto py-0.5">
+                {deletableTracks.length === 0 ? (
+                  <div className="h-full flex items-center justify-center p-4 text-center text-xs text-neutral-500">
+                    Tidak ada lagu untuk dihapus.
+                  </div>
+                ) : (
+                  deletableTracks.map((track, idx) => {
+                    const isActive = idx === selectedIndex;
+                    const isCurrent = track.id === currentTrack?.id;
+                    return (
+                      <button
+                        key={track.id}
+                        ref={isActive ? activeItemRef : null}
+                        type="button"
+                        disabled={deletingId !== null}
+                        onClick={() => {
+                          setCurrentIndex(idx);
+                          void handleDeleteTrack(track);
+                        }}
+                        className={`w-full px-2.5 py-1.5 flex items-center justify-between text-left border-b border-neutral-100 disabled:opacity-60 ${
+                          isActive
+                            ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626] text-white'
+                            : 'text-neutral-900'
                         }`}
                       >
-                        {deletingId === track.id ? '...' : 'Hapus'}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
+                        <div className="min-w-0 pr-2">
+                          <p className="text-[12px] font-semibold truncate">
+                            {isCurrent ? '♪ ' : ''}
+                            {track.title}
+                          </p>
+                          <p
+                            className={`text-[10px] truncate ${
+                              isActive ? 'text-red-100' : 'text-neutral-500'
+                            }`}
+                          >
+                            {isCurrent ? 'Sedang aktif • ' : ''}
+                            {track.artist}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold shrink-0 ${
+                            isActive ? 'text-white' : 'text-red-600'
+                          }`}
+                        >
+                          {deletingId === track.id ? '...' : 'Hapus'}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 

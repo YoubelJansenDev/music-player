@@ -1,15 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { PlayerProvider } from '@/context/PlayerContext';
+import { OfflineRegister } from '@/components/OfflineRegister';
 
 export const metadata: Metadata = {
-  title: 'iPod Local Player',
-  description: 'Local MP3 player bergaya iPod Classic',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'iPod',
-  },
+  title: 'iPod & Vinyl Music Player',
+  description: 'Offline Local MP3 Player dengan tema Modern, Vinyl, dan iPod Classic',
 };
 
 export const viewport: Viewport = {
@@ -17,7 +13,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#171717',
+  themeColor: '#121217',
 };
 
 export default function RootLayout({
@@ -27,7 +23,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="bg-neutral-950 text-white antialiased select-none overflow-hidden">
+      <body className="bg-[#0e0e13] text-white antialiased select-none">
+        <OfflineRegister />
         <PlayerProvider>{children}</PlayerProvider>
       </body>
     </html>
