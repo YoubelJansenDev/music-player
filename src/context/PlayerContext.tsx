@@ -16,7 +16,7 @@ export interface TrackItem extends Track {
 }
 
 export type RepeatMode = 'off' | 'all' | 'one';
-export type SortOrder = 'recent' | 'az';
+export type SortOrder = 'az' | 'za';
 
 interface PlayerContextType {
   tracks: TrackItem[];
@@ -52,7 +52,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('recent');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('az');
   const [isLoadingLibrary, setIsLoadingLibrary] = useState(true);
   const [volume, setVolumeState] = useState(1);
 
@@ -61,12 +61,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const coverUrlsRef = useRef<string[]>([]);
 
   const tracks = useMemo(() => {
-    if (sortOrder === 'az') {
-      return [...rawTracks].sort((a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
-      );
-    }
-    return rawTracks;
+    const sorted = [...rawTracks].sort((a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
+    );
+    return sortOrder === 'za' ? sorted.reverse() : sorted;
   }, [rawTracks, sortOrder]);
 
   const currentTrack = tracks.find((t) => t.id === currentTrackId) ?? null;
@@ -80,7 +78,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleSortOrder = useCallback(() => {
-    setSortOrder((prev) => (prev === 'recent' ? 'az' : 'recent'));
+    setSortOrder((prev) => (prev === 'az' ? 'za' : 'az'));
   }, []);
 
   const refreshTracks = useCallback(async () => {

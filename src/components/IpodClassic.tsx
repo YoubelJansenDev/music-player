@@ -423,57 +423,77 @@ export function IpodClassic() {
 
           {/* 2. LAYAR DAFTAR LAGU */}
           {currentScreen.type === 'songs' && (
-            <div className="w-full h-full overflow-y-auto py-0.5">
-              {displayedSongs.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center p-4 text-center">
-                  <p className="text-xs font-semibold text-neutral-600 mb-2">
-                    Belum ada lagu tersimpan
-                  </p>
+            <div className="w-full h-full flex flex-col overflow-hidden">
+              {displayedSongs.length > 0 && (
+                <div className="px-2.5 py-1 flex items-center justify-between bg-neutral-100 border-b border-neutral-200 shrink-0">
+                  <span className="text-[10px] font-semibold text-neutral-500">
+                    {displayedSongs.length} Lagu
+                  </span>
                   <button
                     type="button"
-                    onClick={triggerFilePicker}
-                    className="px-3 py-1.5 rounded bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white text-[11px] font-semibold shadow"
+                    onClick={() => {
+                      toggleSortOrder();
+                      setCurrentIndex(0);
+                    }}
+                    className="px-1.5 py-[1px] rounded bg-white border border-neutral-300 text-[10px] font-bold text-[#1d6ae5] hover:bg-blue-50"
                   >
-                    + Import MP3 dari Files
+                    {sortOrder === 'az' ? 'A–Z ▾' : 'Z–A ▴'}
                   </button>
                 </div>
-              ) : (
-                displayedSongs.map((track, idx) => {
-                  const isActive = idx === selectedIndex;
-                  const isCurrent = track.id === currentTrack?.id;
-                  return (
-                    <button
-                      key={track.id}
-                      ref={isActive ? activeItemRef : null}
-                      type="button"
-                      onClick={() => {
-                        setCurrentIndex(idx);
-                        handlePlaySong(track);
-                      }}
-                      className={`w-full px-2.5 py-1.5 flex items-center justify-between text-left border-b border-neutral-100 ${
-                        isActive
-                          ? 'bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white'
-                          : 'text-neutral-900'
-                      }`}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="text-[12px] font-semibold truncate">
-                          {isCurrent ? '♪ ' : ''}
-                          {track.title}
-                        </p>
-                        <p
-                          className={`text-[10px] truncate ${
-                            isActive ? 'text-blue-100' : 'text-neutral-500'
-                          }`}
-                        >
-                          {track.artist}
-                        </p>
-                      </div>
-                      {isActive && <span className="text-xs shrink-0">›</span>}
-                    </button>
-                  );
-                })
               )}
+
+              <div className="flex-1 min-h-0 overflow-y-auto py-0.5">
+                {displayedSongs.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center p-4 text-center">
+                    <p className="text-xs font-semibold text-neutral-600 mb-2">
+                      Belum ada lagu tersimpan
+                    </p>
+                    <button
+                      type="button"
+                      onClick={triggerFilePicker}
+                      className="px-3 py-1.5 rounded bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white text-[11px] font-semibold shadow"
+                    >
+                      + Import MP3 dari Files
+                    </button>
+                  </div>
+                ) : (
+                  displayedSongs.map((track, idx) => {
+                    const isActive = idx === selectedIndex;
+                    const isCurrent = track.id === currentTrack?.id;
+                    return (
+                      <button
+                        key={track.id}
+                        ref={isActive ? activeItemRef : null}
+                        type="button"
+                        onClick={() => {
+                          setCurrentIndex(idx);
+                          handlePlaySong(track);
+                        }}
+                        className={`w-full px-2.5 py-1.5 flex items-center justify-between text-left border-b border-neutral-100 ${
+                          isActive
+                            ? 'bg-gradient-to-b from-[#5aa9fa] to-[#1d6ae5] text-white'
+                            : 'text-neutral-900'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="text-[12px] font-semibold truncate">
+                            {isCurrent ? '♪ ' : ''}
+                            {track.title}
+                          </p>
+                          <p
+                            className={`text-[10px] truncate ${
+                              isActive ? 'text-blue-100' : 'text-neutral-500'
+                            }`}
+                          >
+                            {track.artist}
+                          </p>
+                        </div>
+                        {isActive && <span className="text-xs shrink-0">›</span>}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
           )}
 
@@ -628,22 +648,6 @@ export function IpodClassic() {
                     </span>
                     <div className="flex items-center gap-2">
                       {isShuffle && <span className="text-[#1d6ae5]">SHF</span>}
-                      <button
-                        type="button"
-                        onClick={toggleSortOrder}
-                        title={
-                          sortOrder === 'az'
-                            ? 'Urutan A-Z (klik untuk urutan terbaru)'
-                            : 'Urutan terbaru (klik untuk urutkan dari A)'
-                        }
-                        className={`px-1 rounded text-[10px] font-bold transition-colors ${
-                          sortOrder === 'az'
-                            ? 'bg-[#1d6ae5] text-white'
-                            : 'text-neutral-500 hover:text-[#1d6ae5]'
-                        }`}
-                      >
-                        {sortOrder === 'az' ? 'A-Z' : 'NEW'}
-                      </button>
                       {repeatMode !== 'off' && (
                         <span className="text-[#1d6ae5]">
                           RPT {repeatMode === 'one' ? '1' : 'ALL'}
