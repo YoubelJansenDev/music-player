@@ -3,7 +3,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { usePlayer, type TrackItem } from '@/context/PlayerContext';
 import { importAudioFiles } from '@/lib/importTracks';
-import { db } from '@/lib/db';
 import { ClickWheel } from './ClickWheel';
 
 type Screen =
@@ -12,6 +11,7 @@ type Screen =
   | { type: 'artists' }
   | { type: 'albums' }
   | { type: 'volume' }
+  | { type: 'delete-song' }
   | { type: 'now-playing' }
   | { type: 'settings' };
 
@@ -45,12 +45,14 @@ export function IpodClassic() {
     seek,
     toggleShuffle,
     cycleRepeat,
+    deleteTrack,
   } = usePlayer();
 
   const [history, setHistory] = useState<Screen[]>([{ type: 'home' }]);
   const [indexHistory, setIndexHistory] = useState<number[]>([0]);
   const [clickSound, setClickSound] = useState(true);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
@@ -67,6 +69,14 @@ export function IpodClassic() {
     const set = new Set(tracks.map((t) => t.album || 'Unknown Album'));
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [tracks]);
+
+  // Urutkan lagu yang sedang aktif ke paling atas di layar Delete Song
+  const deletableTracks = useMemo(() => {
+    if (!currentTrack?.id) return tracks;
+    const active = tracks.filter((t) => t.id === currentTrack.id);
+    const others = tracks.filter((t) => t.id !== currentTrack.id);
+    return [...active, ...others];
+  }, [tracks, currentTrack]);
 
   const displayedSongs = useMemo(() => {
     if (currentScreen.type !== 'songs') return tracks;
@@ -89,6 +99,7 @@ export function IpodClassic() {
       { id: 'import', label: 'Import MP3' },
       { id: 'shuffle', label: 'Shuffle Songs' },
       { id: 'volume', label: 'Volume' },
+      { id: 'delete-song', label: 'Delete Song' },
       { id: 'now-playing', label: 'Now Playing' },
       { id: 'settings', label: 'Settings' },
     ],
@@ -100,9 +111,8 @@ export function IpodClassic() {
       { id: 'click', label: `Click Sound: ${clickSound ? 'On' : 'Off'}` },
       { id: 'shuffle', label: `Shuffle: ${isShuffle ? 'On' : 'Off'}` },
       { id: 'repeat', label: `Repeat: ${repeatMode.toUpperCase()}` },
-      { id: 'clear', label: `Clear Library (${tracks.length})` },
     ],
-    [clickSound, isShuffle, repeatMode, tracks.length]
+    [clickSound, isShuffle, repeatMode]
   );
 
   const listLength = useMemo(() => {
@@ -115,6 +125,8 @@ export function IpodClassic() {
         return artists.length;
       case 'albums':
         return albums.length;
+      case 'delete-song':
+        return deletableTracks.length;
       case 'settings':
         return settingsMenu.length;
       default:
@@ -126,6 +138,7 @@ export function IpodClassic() {
     displayedSongs.length,
     artists.length,
     albums.length,
+    deletableTracks.length,
     settingsMenu.length,
   ]);
 
@@ -196,6 +209,26 @@ export function IpodClassic() {
     }
   };
 
+  const handleDeleteTrack = async (track: TrackItem) => {
+    if (!track.id || deletingId !== null) return;
+    if (!window.confirm(`Hapus lagu "${track.title}"?`)) return;
+
+    setDeletingId(track.id);
+    setImportStatus('Menghapus lagu...');
+    try {
+      await deleteTrack(track.id);
+      setCurrentIndex(0);
+      setImportStatus('Lagu berhasil dihapus.');
+      setTimeout(() => setImportStatus(null), 2000);
+    } catch (err) {
+      console.error(err);
+      setImportStatus('Gagal menghapus lagu.');
+      setTimeout(() => setImportStatus(null), 2500);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handlePlaySong = (track: TrackItem) => {
     playTrack(track);
     pushScreen({ type: 'now-playing' });
@@ -231,6 +264,9 @@ export function IpodClassic() {
         case 'volume':
           pushScreen({ type: 'volume' });
           break;
+        case 'delete-song':
+          pushScreen({ type: 'delete-song' });
+          break;
         case 'now-playing':
           pushScreen({ type: 'now-playing' });
           break;
@@ -263,6 +299,12 @@ export function IpodClassic() {
       return;
     }
 
+    if (currentScreen.type === 'delete-song') {
+      const track = deletableTracks[idx];
+      if (track) void handleDeleteTrack(track);
+      return;
+    }
+
     if (currentScreen.type === 'settings') {
       const item = settingsMenu[idx];
       if (!item) return;
@@ -270,11 +312,6 @@ export function IpodClassic() {
       if (item.id === 'click') setClickSound((prev) => !prev);
       if (item.id === 'shuffle') toggleShuffle();
       if (item.id === 'repeat') cycleRepeat();
-      if (item.id === 'clear') {
-        if (tracks.length > 0 && window.confirm('Hapus semua lagu dari penyimpanan lokal?')) {
-          db.tracks.clear().then(() => refreshTracks());
-        }
-      }
       return;
     }
 
@@ -300,6 +337,8 @@ export function IpodClassic() {
         return 'Albums';
       case 'volume':
         return 'Volume';
+      case 'delete-song':
+        return 'Delete Song';
       case 'now-playing':
         return 'Now Playing';
       case 'settings':
@@ -531,7 +570,62 @@ export function IpodClassic() {
             </div>
           )}
 
-          {/* 4. LAYAR SETTINGS */}
+          {/* 4. LAYAR HAPUS LAGU */}
+          {currentScreen.type === 'delete-song' && (
+            <div className="w-full h-full overflow-y-auto py-0.5">
+              {deletableTracks.length === 0 ? (
+                <div className="h-full flex items-center justify-center p-4 text-center text-xs text-neutral-500">
+                  Tidak ada lagu untuk dihapus.
+                </div>
+              ) : (
+                deletableTracks.map((track, idx) => {
+                  const isActive = idx === selectedIndex;
+                  const isCurrent = track.id === currentTrack?.id;
+                  return (
+                    <button
+                      key={track.id}
+                      ref={isActive ? activeItemRef : null}
+                      type="button"
+                      disabled={deletingId !== null}
+                      onClick={() => {
+                        setCurrentIndex(idx);
+                        void handleDeleteTrack(track);
+                      }}
+                      className={`w-full px-2.5 py-1.5 flex items-center justify-between text-left border-b border-neutral-100 disabled:opacity-60 ${
+                        isActive
+                          ? 'bg-gradient-to-b from-[#f87171] to-[#dc2626] text-white'
+                          : 'text-neutral-900'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="text-[12px] font-semibold truncate">
+                          {isCurrent ? '♪ ' : ''}
+                          {track.title}
+                        </p>
+                        <p
+                          className={`text-[10px] truncate ${
+                            isActive ? 'text-red-100' : 'text-neutral-500'
+                          }`}
+                        >
+                          {isCurrent ? 'Sedang aktif • ' : ''}
+                          {track.artist}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold shrink-0 ${
+                          isActive ? 'text-white' : 'text-red-600'
+                        }`}
+                      >
+                        {deletingId === track.id ? '...' : 'Hapus'}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* 5. LAYAR SETTINGS */}
           {currentScreen.type === 'settings' && (
             <div className="w-full h-full overflow-y-auto py-0.5">
               {settingsMenu.map((item, idx) => {
@@ -558,7 +652,7 @@ export function IpodClassic() {
             </div>
           )}
 
-          {/* 5. LAYAR VOLUME */}
+          {/* 6. LAYAR VOLUME */}
           {currentScreen.type === 'volume' && (
             <div className="w-full h-full flex flex-col items-center justify-between p-4 bg-gradient-to-b from-white to-[#eef1f5]">
               <div className="text-center">
@@ -623,7 +717,7 @@ export function IpodClassic() {
             </div>
           )}
 
-          {/* 6. LAYAR NOW PLAYING */}
+          {/* 7. LAYAR NOW PLAYING */}
           {currentScreen.type === 'now-playing' && (
             <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-white to-[#eef1f5]">
               {!currentTrack ? (
