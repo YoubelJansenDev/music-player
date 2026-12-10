@@ -4,6 +4,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useCallback,
@@ -15,6 +16,7 @@ export interface TrackItem extends Track {
 }
 
 export type RepeatMode = 'off' | 'all' | 'one';
+export type SortOrder = 'recent' | 'az';
 
 interface PlayerContextType {
   tracks: TrackItem[];
@@ -24,9 +26,11 @@ interface PlayerContextType {
   duration: number;
   isShuffle: boolean;
   repeatMode: RepeatMode;
+  sortOrder: SortOrder;
   isLoadingLibrary: boolean;
   volume: number;
   setVolume: (vol: number) => void;
+  toggleSortOrder: () => void;
   refreshTracks: () => Promise<void>;
   playTrack: (track: TrackItem) => void;
   togglePlay: () => void;
@@ -41,19 +45,29 @@ interface PlayerContextType {
 const PlayerContext = createContext<PlayerContextType | null>(null);
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
-  const [tracks, setTracks] = useState<TrackItem[]>([]);
+  const [rawTracks, setRawTracks] = useState<TrackItem[]>([]);
   const [currentTrackId, setCurrentTrackId] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('recent');
   const [isLoadingLibrary, setIsLoadingLibrary] = useState(true);
   const [volume, setVolumeState] = useState(1);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
   const coverUrlsRef = useRef<string[]>([]);
+
+  const tracks = useMemo(() => {
+    if (sortOrder === 'az') {
+      return [...rawTracks].sort((a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
+      );
+    }
+    return rawTracks;
+  }, [rawTracks, sortOrder]);
 
   const currentTrack = tracks.find((t) => t.id === currentTrackId) ?? null;
 
@@ -63,6 +77,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (audioRef.current) {
       audioRef.current.volume = clamped;
     }
+  }, []);
+
+  const toggleSortOrder = useCallback(() => {
+    setSortOrder((prev) => (prev === 'recent' ? 'az' : 'recent'));
   }, []);
 
   const refreshTracks = useCallback(async () => {
@@ -82,7 +100,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         return { ...track, coverUrl };
       });
 
-      setTracks(tracksWithCovers);
+      setRawTracks(tracksWithCovers);
     } finally {
       setIsLoadingLibrary(false);
     }
@@ -287,9 +305,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         duration,
         isShuffle,
         repeatMode,
+        sortOrder,
         isLoadingLibrary,
         volume,
         setVolume,
+        toggleSortOrder,
         refreshTracks,
         playTrack,
         togglePlay,

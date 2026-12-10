@@ -32,9 +32,11 @@ export function IpodClassic() {
     duration,
     isShuffle,
     repeatMode,
+    sortOrder,
     isLoadingLibrary,
     volume,
     setVolume,
+    toggleSortOrder,
     refreshTracks,
     playTrack,
     togglePlay,
@@ -626,6 +628,22 @@ export function IpodClassic() {
                     </span>
                     <div className="flex items-center gap-2">
                       {isShuffle && <span className="text-[#1d6ae5]">SHF</span>}
+                      <button
+                        type="button"
+                        onClick={toggleSortOrder}
+                        title={
+                          sortOrder === 'az'
+                            ? 'Urutan A-Z (klik untuk urutan terbaru)'
+                            : 'Urutan terbaru (klik untuk urutkan dari A)'
+                        }
+                        className={`px-1 rounded text-[10px] font-bold transition-colors ${
+                          sortOrder === 'az'
+                            ? 'bg-[#1d6ae5] text-white'
+                            : 'text-neutral-500 hover:text-[#1d6ae5]'
+                        }`}
+                      >
+                        {sortOrder === 'az' ? 'A-Z' : 'NEW'}
+                      </button>
                       {repeatMode !== 'off' && (
                         <span className="text-[#1d6ae5]">
                           RPT {repeatMode === 'one' ? '1' : 'ALL'}
